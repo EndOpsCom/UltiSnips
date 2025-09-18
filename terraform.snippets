@@ -1,0 +1,343 @@
+##############################################
+snippet main "main.tf" w
+provider "aws" {
+  region = "${3:eu-central-1}"
+}
+
+terraform {
+  required_version = "~> 1.9.7"
+  required_providers {
+    aws = {
+      source = "hashicorp/aws"
+    }
+  }
+  backend "s3" {
+    bucket  = "${1:tda-terraform-state}"
+    key     = "${2:`echo "$(basename $(dirname $(pwd)))/$(basename $(pwd))"`}/terraform.tfstate"
+    region  = "${3:eu-central-1}"
+    encrypt = true
+    dynamodb_table = "terraform-state-lock"
+  }
+}
+endsnippet
+
+##############################################
+snippet locals "locals" w
+locals {
+  $0
+}
+endsnippet
+
+##############################################
+snippet variable "variable" w
+variable "${1:variable-name}" {
+  description = "${2:description}"
+  default     = "${3:default-value}"
+  type        = string
+  # type = number
+  # type = bool
+  # type = list(string)
+  # type = map(string)
+  # type = set(number)
+}
+endsnippet
+
+##############################################
+snippet output "output variable" w
+output "${1:varName}" {
+  description = "${3:description}"
+  value = ${2:varValue}
+}
+endsnippet
+
+##############################################
+snippet resource "resource" w
+resource "${1:resourceTYPE}" "${2:resourceName}" {
+  $0
+}
+endsnippet
+
+##############################################
+snippet data "data" w
+data "aws_availability_zones" "all" {}
+endsnippet
+
+##############################################
+snippet module "module" w
+module "${1:module-name}" {
+  source = "${2:../../../modules/services/webserver-cluster}"
+}
+endsnippet
+
+##############################################
+snippet 'aws_iam(_s3_readonly)?' "s3 readonly policy" rw
+data "aws_iam_policy_document" "s3Read_${1:BUCKET_NAME}" {
+  statement {
+    actions   = ["s3:Get*", "s3:List*"]
+    resources = ["arn:aws:s3:::$1/*"]
+  }
+
+  statement {
+    actions   = ["s3:ListBucket*"]
+    resources = ["arn:aws:s3:::$1"]
+  }
+}
+
+resource "aws_iam_policy" "s3Read_$1" {
+  name        = "s3Read_$1"
+  path        = "/"
+  description = "Read access to $1"
+  policy      = data.aws_iam_policy_document.s3Read_$1.json
+}
+endsnippet
+
+##############################################
+snippet 'aws_iam(_s3_full)?' "s3 full policy" rw
+data "aws_iam_policy_document" "s3Full_${1:BUCKET_NAME}" {
+  statement {
+    actions   = ["s3:*"]
+    resources = ["arn:aws:s3:::$1/*"]
+  }
+
+  statement {
+    actions   = ["s3:ListBucket*"]
+    resources = ["arn:aws:s3:::$1"]
+  }
+}
+
+resource "aws_iam_policy" "s3Full_$1" {
+  name        = "s3Full_$1"
+  path        = "/"
+  description = "Full access to $1"
+  policy      = data.aws_iam_policy_document.s3Full_$1.json
+}
+endsnippet
+
+##############################################
+snippet 'aws_iam(_s3_full_path)?' "aws s3 fullpath" rw
+data "aws_iam_policy_document" "s3FullPath_${1:BUCKET_NAME}_${2:PATH}" {
+  statement {
+    actions   = ["s3:*"]
+    resources = ["arn:aws:s3:::$1/$2/*"]
+  }
+
+  statement {
+    actions   = ["s3:ListBucket*"]
+    resources = ["arn:aws:s3:::$1"]
+
+    condition = {
+      test     = "StringLike"
+      variable = "s3:prefix"
+      values   = ["$2/*"]
+    }
+  }
+}
+
+resource "aws_iam_policy" "s3FullPath_$1_$2" {
+  name        = "s3FullPath_$1_$2"
+  path        = "/"
+  description = "Full access to $1/$2/*"
+  policy      = data.aws_iam_policy_document.s3FullPath_$1_$2.json
+}
+endsnippet
+
+##############################################
+snippet 'aws_iam(_s3_read_path)?' "aws s3 readpath" rw
+data "aws_iam_policy_document" "s3ReadPath_${1:BUCKET_NAME}_${2:PATH}" {
+  statement {
+    actions   = ["s3:Get*", "s3:List*"]
+    resources = ["arn:aws:s3:::$1/$2/*"]
+  }
+
+  statement {
+    actions   = ["s3:ListBucket*"]
+    resources = ["arn:aws:s3:::$1"]
+
+    condition {
+      test     = "StringLike"
+      variable = "s3:prefix"
+      values   = ["$2/*"]
+    }
+  }
+}
+
+resource "aws_iam_policy" "s3ReadPath_$1_$2" {
+  name        = "s3ReadPath_$1_$2"
+  path        = "/"
+  description = "Read access to $1/$2/*"
+  policy      = data.aws_iam_policy_document.s3ReadPath_$1_$2.json
+}
+endsnippet
+
+##############################################
+snippet 'aws_s3(_bucket)?' "aws s3 bucket" rw
+resource "aws_s3_bucket" "${1:BUCKET_NAME}" {
+  bucket = "$1"
+  tags = {
+    Name        = "$1"
+    Environment = "${2:dev}"
+  }
+}
+endsnippet
+
+
+##############################################
+snippet 'aws_s3(_bucket_cors_configuration)?' "aws s3 bucket cors" rw
+resource "aws_s3_bucket_cors_configuration" "${1:this}" {
+  bucket = aws_s3_bucket.$1.id
+  cors_rule {
+    allowed_origins = ["*"]
+    allowed_methods = ["HEAD", "GET"]
+    allowed_headers = ["*"]
+    expose_headers  = []
+    max_age_seconds = 3000
+  }
+}
+endsnippet
+
+##############################################
+snippet 'aws_s3(_bucket_website_configuration)?' "aws s3 bucket website" rw
+resource "aws_s3_bucket_website_configuration" "${1:this}" {
+  bucket = aws_s3_bucket.$1.id
+  index_document {
+    suffix = "index.html"
+  }
+}
+endsnippet
+
+##############################################
+snippet 'aws_s3(_bucket_lifecycle_configuration)?' "aws s3 bucket lifecycle" rw
+resource "aws_s3_bucket_lifecycle_configuration" "${1:BUCKET_NAME}" {
+  bucket = aws_s3_bucket.$1.id
+  rule {
+    id     = "rule0"
+    status = "Enabled"
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 7
+    }
+    filter {}
+  }
+  rule {
+    id     = "rule1"
+    status = "Enabled"
+    transition {
+      days          = 180
+      storage_class = "GLACIER"
+    }
+    expiration {
+      days = 730
+    }
+    filter {}
+    noncurrent_version_expiration {
+      noncurrent_days = 730
+    }
+  }
+}
+endsnippet
+
+##############################################
+snippet 'aws_iam(_user)?' "aws_iam_user" rw
+resource "aws_iam_user" "$1_$2" {
+  name = "${1:name}.${2:lastname}"
+  path = "/"
+
+  tags = {
+    Name  = "${3:`!p snip.rv = t[1].capitalize()`} ${4:`!p snip.rv = t[2].capitalize()`}"
+    Email = "$1.$2@${5:tamedia.ch}"
+  }
+}
+endsnippet
+
+##############################################
+snippet 'aws_iam(_user_policy_attachment)?' "aws_iam_user_policy_attachment" rw
+resource "aws_iam_user_policy_attachment" "${1:name}_${2:0}" {
+  user       = aws_iam_user.$1.name
+  policy_arn = aws_iam_policy.$3.arn
+}
+endsnippet
+
+##############################################
+snippet 'aws_iam(_role_policy_attachment)?' "aws_iam_role_policy_attachment" rw
+resource "aws_iam_role_policy_attachment" "${1:name}_${2:0}" {
+  role       = aws_iam_role.$1.name
+  policy_arn = aws_iam_policy.$3.arn
+}
+endsnippet
+
+##############################################
+snippet bump "random_pet bump" w
+resource "random_pet" "bump" {
+  length = 2
+}
+endsnippet
+
+##############################################
+snippet import "terraform import block" w
+import {
+  id = "22d6365f883ad25eaef2eefae8d97a26042a73832f978eb1053432fafc79ebea"
+  to = docker_container.web
+}
+endsnippet
+
+##############################################
+snippet aws_default_vpc "aws default vpc" w
+resource "aws_default_vpc" "default" {
+  tags = {
+    Name = "Default VPC"
+  }
+}
+endsnippet
+
+##############################################
+snippet terraform_data "terraform data lifecycle resource" w
+resource "terraform_data" "replacement" {
+  input = var.revision
+}
+endsnippet
+
+##############################################
+snippet check "check assert" w
+check "health_check" {
+  data "http" "terraform_io" {
+    url = "https://www.terraform.io"
+  }
+
+  assert {
+    condition = data.http.terraform_io.status_code == 200
+    error_message = "${data.http.terraform_io.url} returned an unhealthy status code"
+  }
+}
+endsnippet
+
+##############################################
+snippet moved "moved" w
+moved {
+  from = $1
+  to = $2
+}
+endsnippet
+
+##############################################
+snippet 'aws_route53(_zone)?' "aws hosted zone" rw
+data "aws_route53_zone" "${1/[.-]/_/g}" {
+  name         = "${1:name}"
+  private_zone = false
+}
+endsnippet
+
+##############################################
+snippet 'aws_route53(_record)?' "aws route53 record" rw
+resource "aws_route53_record" "${2/[.-]/_/g}" {
+  zone_id = data.aws_route53_zone.${1:zone_name}.zone_id
+  name    = "${2:name}"
+  type    = "${3:CNAME}"
+  ttl     = ${4:300}
+  records = ["${5:1.2.3.4}"]
+}
+
+import {
+  id = "${6:Z00000000000000000000}_$2_$3"
+  to = aws_route53_record.${2/[.-]/_/g}
+}
+endsnippet
+
